@@ -18,7 +18,7 @@
       fields: [{ id: 'url', label: 'API', def: 'https://api.mpg.football', dev: 'https://dev.api.mpg.football', status: '/app/status', tt: 'mpg-api' }],
     },
     MPP: {
-      title: 'MPP', domain: 'mpp.football', key: 'debug', version: 0,
+      title: 'MPP', domain: 'mpp.football', key: 'mmkv.default\\debug', version: 0,
       fields: [{ id: 'url', label: 'API', def: 'https://api.mpp.football', dev: 'https://dev.api.monpetitprono.com', status: '/app/status' }],
     },
     L1: {
