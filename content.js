@@ -391,9 +391,8 @@
       row.className = 'item' + (pinned ? ' pinned' : '');
       const u = document.createElement('span');
       u.className = 'u' + (url === current ? ' active' : '');
-      u.textContent = url; u.title = 'Remplir avec ' + url + ' (double-clic : appliquer)';
-      u.onclick = () => { input.value = url; input.focus(); pingInput(); };
-      u.ondblclick = () => { input.value = url; apply(); };
+      u.textContent = url; u.title = 'Appliquer ' + url;
+      u.onclick = () => { input.value = url; apply(); };
       const dot = document.createElement('span');
       const ms = document.createElement('span'); ms.className = 'ms';
       pingHistoryItem(url, dot, ms);
