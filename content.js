@@ -14,8 +14,9 @@
   const field = () => FIELDS[fi];
 
   // ---------- ping <API_URL><status> ----------
-  // Fetch normal (l'API autorise le CORS depuis le site). Si le CORS bloque,
-  // on retente en no-cors : une réponse opaque prouve au moins que le serveur répond.
+  // Fetch normal (l'API autorise le CORS depuis le site). Si le CORS bloque, on retente en no-cors : le serveur
+  // répond, mais le site ne pourra pas l'utiliser non plus. Le plus souvent, c'est la page d'erreur d'un proxy
+  // (502 de nginx quand le back est arrêté), qui n'a pas les en-têtes CORS de l'API : compté comme KO.
   const statusUrl = (base, f) => base.replace(/\/+$/, '') + f.status;
   async function ping(base, f) {
     const url = statusUrl(base, f);
@@ -30,7 +31,7 @@
       if (e.name === 'TimeoutError' || e.name === 'AbortError') return { level: 'ko', text: 'Pas de réponse (timeout 5 s)' };
       try {
         await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000) });
-        return { level: 'warn', text: `Répond, mais CORS bloqué : statut inconnu (${ms()})` };
+        return { level: 'ko', text: `Répond sans en-têtes CORS : sans doute une erreur du proxy (502, back arrêté) (${ms()})` };
       } catch {
         return { level: 'ko', text: 'Injoignable' };
       }
