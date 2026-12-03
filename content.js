@@ -139,6 +139,10 @@
       .clock.paused .dt, .clock.paused .tm { color:#ffc94d; }
       .clock.paused .tm::after { content:' · EN PAUSE'; font:700 11px system-ui, -apple-system, sans-serif; letter-spacing:.6px; }
       .clock.docked.paused .tm::after { display:block; text-align:center; font-size:9.5px; }
+      .clock.fast { --ring:rgba(61,224,255,.85); --glow:40,200,255; }
+      .clock.fast .dt { color:#8fe9ff; }
+      .clock.fast .tm::after { content:' · ×' attr(data-speed); font:800 11px system-ui, -apple-system, sans-serif; color:#3de0ff; }
+      .clock.docked.fast .tm::after { font-size:12px; }
       /* Bouton rond détaché, à droite de l'heure : violet = dates de l'instance, ambre = dates ramenées à aujourd'hui */
       .sh2 { flex:none; display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%; cursor:pointer;
         border:none; color:#b9a8ff; transition:transform .12s, filter .15s; }
@@ -464,9 +468,12 @@
     clock.hidden = shiftBtn.hidden = !Number.isFinite(tt?.skew);
     if (clock.hidden) return headHost.remove();
     const inHead = dragging ? clock.classList.contains('docked') : placeClock();
-    // En pause : horloge figée à clock.now (offsetSeconds, lui, recule avec le temps réel).
-    const paused = !!tt.clock?.paused, d = new Date(paused ? Date.parse(tt.clock.now) : Date.now() + tt.skew);
+    // Depuis clock.now reçu à tt.at : figée en pause, avance de speed s par seconde réelle sinon (temps accéléré).
+    const paused = !!tt.clock?.paused, speed = paused ? 1 : tt.clock?.speed > 1 ? tt.clock.speed : 1, base = Date.parse(tt.clock?.now);
+    const d = new Date(Number.isNaN(base) ? Date.now() + tt.skew : base + (paused ? 0 : (Date.now() - tt.at) * speed));
     clock.classList.toggle('paused', paused);
+    clock.classList.toggle('fast', speed > 1);
+    clock.querySelector('.tm').dataset.speed = speed;
     clock.querySelector('.em').textContent = paused ? '⏸' : '🕰';
     clock.querySelector('.dt').textContent = d.toLocaleDateString('fr-FR', inHead ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { dateStyle: 'short' });
     clock.querySelector('.tm').textContent = d.toLocaleTimeString('fr-FR');
@@ -570,9 +577,11 @@
     if (!i) return { key: 'gone', block: true };
     if (i.api?.state === 'cut') return { key: 'cut', block: true };
     if (i.operation?.kind === 'goto') return { key: 'goto', block: true };
+    if (i.operation?.kind === 'speed') return { key: 'speed', block: true }; // back recréé : API absente 10-30 s
     if (i.operation) return { key: 'busy', text: '⏳ ' + (OPS[i.operation.kind] || i.operation.kind), warn: true };
     if (i.clock?.paused) return { key: 'paused', text: '⏸ horloge en pause', warn: true };
     if (i.lastJob?.status === 'error') return { key: 'error', text: '⚠ dernière opération en échec', warn: true };
+    if (i.clock?.speed > 1) return { key: 'fast', text: '⏩ temps ×' + i.clock.speed };
     return { key: 'ready' };
   }
   const expiresSoon = (i) => !i.lifetime?.keep && i.lifetime?.expiresAt && Date.parse(i.lifetime.expiresAt) - Date.now() < 15 * 60000;
@@ -594,6 +603,7 @@
     if (pillTT) {
       const off = pillTT.clock?.offsetSeconds;
       pillTT.skew = Number.isFinite(off) ? off * 1000 : Date.parse(pillTT.clock?.now) - Date.now();
+      pillTT.at = Date.now();
     }
     const st = instanceState(pillTT), wasBlocked = ttState?.block;
     // Fin d'un saut (ou instance revenue) : « up » ne prouve pas que l'API répond. Écran gardé jusqu'à un /app/status en 2xx.
@@ -619,7 +629,7 @@
   // Mode « dates d'aujourd'hui » : décalage stocké recalé si l'horloge de l'instance a bougé (> 1 min). true = changé.
   function syncShift() {
     const sh = readShift();
-    if (!pillTT || pillTT.clock?.paused || !shiftOn() || !Number.isFinite(pillTT.skew) || Math.abs(sh.skew - pillTT.skew) <= 60000) return false;
+    if (!pillTT || pillTT.clock?.paused || pillTT.clock?.speed > 1 || !shiftOn() || !Number.isFinite(pillTT.skew) || Math.abs(sh.skew - pillTT.skew) <= 60000) return false;
     localStorage.setItem(SHIFT_KEY, JSON.stringify({ ...sh, skew: pillTT.skew }));
     return true;
   }
@@ -704,6 +714,10 @@
       text: 'Le site revient dès que ' + FIELDS[0].status + ' répond.' + (s.last ? ' Dernier essai : ' + s.last + '.' : ''),
       url: (pillTT.label || pillTT.instance) + ' · ' + host(getUrl(FIELDS[0])), progress: true, wait: 'En attente de l\'API…',
       auto: 'Nouvel essai toutes les 3 s, puis rechargement de la page.' };
+    if (s?.key === 'speed') return { tone: 'violet', icon: '⏩', title: 'Changement de vitesse du temps',
+      text: 'L\'API de l\'instance redémarre (10 à 30 s) : le site est mis en pause.',
+      url: (pillTT.label || pillTT.instance) + ' · ' + host(getUrl(FIELDS[0])), progress: true, wait: 'Redémarrage de l\'API…',
+      auto: 'La page se recharge toute seule dès que l\'API répond.' };
     if (s?.block) return { tone: 'violet', icon: '🕰️', title: 'Saut dans le temps en cours',
       text: s.key === 'cut' ? 'L\'API de l\'instance est coupée le temps du saut : le site est mis en pause.'
         : 'Le saut démarre ou se termine : l\'API va être coupée ou vient d\'être rétablie.',
