@@ -139,11 +139,14 @@
       .clock.paused { --ring:rgba(255,201,77,.85); --glow:255,180,40; }
       .clock.paused .dt, .clock.paused .tm { color:#ffc94d; }
       .clock.paused .tm::after { content:' · EN PAUSE'; font:700 11px system-ui, -apple-system, sans-serif; letter-spacing:.6px; }
-      .clock.docked.paused .tm::after { display:block; text-align:center; font-size:9.5px; }
+      /* Dans le header (2 lignes, hauteur fixe) : un badge sur la ligne de l'heure plutôt qu'une 3e ligne */
+      .clock.docked.paused .tm::after, .clock.docked.fast .tm::after { display:inline-block; margin-left:7px; padding:2px 6px; border-radius:6px;
+        font:800 9.5px/1.2 system-ui, -apple-system, sans-serif; letter-spacing:.6px; vertical-align:3px; color:#16181f; }
+      .clock.docked.paused .tm::after { content:'PAUSE'; background:#ffc94d; }
       .clock.fast { --ring:rgba(61,224,255,.85); --glow:40,200,255; }
       .clock.fast .dt { color:#8fe9ff; }
       .clock.fast .tm::after { content:' · ×' attr(data-speed); font:800 11px system-ui, -apple-system, sans-serif; color:#3de0ff; }
-      .clock.docked.fast .tm::after { font-size:12px; }
+      .clock.docked.fast .tm::after { content:'×' attr(data-speed); background:#3de0ff; }
       /* Bouton rond détaché, à droite de l'heure : violet = dates de l'instance, ambre = dates ramenées à aujourd'hui */
       .sh2 { flex:none; display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%; cursor:pointer;
         border:none; color:#b9a8ff; transition:transform .12s, filter .15s; }
