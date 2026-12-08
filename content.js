@@ -106,13 +106,13 @@
       .pill, .clock, .sh2 { --ring:rgba(255,255,255,.12); --glow:0,0,0; background:rgba(22,24,32,.72);
         backdrop-filter:blur(12px) saturate(1.4); -webkit-backdrop-filter:blur(12px) saturate(1.4);
         box-shadow:inset 0 0 0 1px var(--ring), 0 6px 20px rgba(var(--glow),.28); }
-      .clock, .sh2, .pill.ttp { --ring:rgba(160,130,255,.75); --glow:120,80,255; }
+      .clock, .sh2, .pill.ttp { --ring:var(--ttc, rgba(160,130,255,.75)); --glow:var(--ttg, 120,80,255); }
       .pill { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none;
         padding:7px 9px 7px 13px; border-radius:999px; border:none; color:#fff; font-size:14px; font-weight:650; letter-spacing:.01em;
         transition:filter .15s; }
       .pill:hover { filter:brightness(1.15); }
       .pill.custom { --ring:rgba(255,92,122,.75); --glow:255,60,100; transform-origin:center; animation:heartbeat 1.4s ease-in-out infinite; }
-      .pill.ttp { --ring:rgba(160,130,255,.75); --glow:120,80,255; }
+      .pill.ttp { --ring:var(--ttc, rgba(160,130,255,.75)); --glow:var(--ttg, 120,80,255); }
       .pill.custom:hover { animation-play-state:paused; }
       /* Battement de cœur : double pulsation "lub-dub" + halo de la couleur de l'état qui s'étend */
       @keyframes heartbeat {
@@ -183,7 +183,10 @@
       .slot.head { width:170px; height:40px; border-radius:10px; }
       .pill .dot { width:9px; height:9px; border-radius:50%; background:#5ee08a; box-shadow:0 0 8px #5ee08a; }
       .pill.custom .dot { background:#ff5c7a; box-shadow:0 0 8px #ff5c7a; }
-      .pill.ttp .dot { background:#a98bff; box-shadow:0 0 8px #a98bff; }
+      .pill.ttp .dot { background:var(--ttc, #a98bff); box-shadow:0 0 8px var(--ttc, #a98bff); }
+      /* Cadre de la couleur de l'instance Time-traveler autour de tout le site */
+      .frame { position:fixed; inset:0; pointer-events:none; z-index:-1;
+        box-shadow:inset 0 0 0 4px var(--ttc), inset 0 0 28px rgba(var(--ttg), .35); }
       .pill.warn .pu { color:#ffc94d; }
 
       /* Au-dessus de tout l'hôte (pastille + pastille d'heure éventuelle) ; 100% = hauteur de l'hôte */
@@ -246,6 +249,7 @@
       .tt .l2 { flex:none; font-size:13px; color:#a9b0c0; white-space:pre; }
       .tt.active .l2 { color:#efeaff; }
       .tt .on { flex:none; font-size:14px; }
+      .tt[style*="--ic"] { border-left:5px solid var(--ic); }
       .tt .ss { flex:none; font:600 11.5px system-ui, -apple-system, sans-serif; padding:1px 7px; border-radius:999px;
         background:rgba(61,224,255,.12); color:#9fefff; }
       .tt.active .ss { background:rgba(255,255,255,.22); color:#fff; }
@@ -296,6 +300,7 @@
       kbd { font:600 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding:1px 5px; border-radius:4px;
         background:#2c313a; border:1px solid #3a404c; color:#c9ced6; }
     </style>
+    <div class="frame" hidden></div>
     <div class="slot head" hidden>Déposer ici</div>
     <div class="slot corner" hidden>Déposer ici</div>
     <div class="cw"><div class="clock" hidden title="Heure dans l'instance Time-traveler · glisser pour la déplacer (header ↔ bas à gauche)"><span class="em">🕰</span><span class="dt"></span><span class="tm"></span></div><button class="sh2" hidden></button><button class="sh2 sp2" hidden></button><div class="ttclk spm" hidden></div></div>
@@ -350,6 +355,13 @@
     // Connecté à une instance Time-traveler : son nom et son état (ou son expiration) plutôt que l'URL.
     const tt = pillInstance(), ttUrl = onTT();
     pill.classList.toggle('ttp', ttUrl);
+    // Couleur de l'instance (#rrggbb, fixe par numéro) : cadre autour du site, liserés de la pastille et de l'horloge.
+    const c = /^#[0-9a-f]{6}$/i.test(tt?.color || '') ? tt.color : null;
+    for (const h of [hostEl, headHost]) {
+      if (c) { h.style.setProperty('--ttc', c); h.style.setProperty('--ttg', [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)).join(',')); }
+      else { h.style.removeProperty('--ttc'); h.style.removeProperty('--ttg'); }
+    }
+    root.querySelector('.frame').hidden = !c;
     pill.classList.toggle('warn', !!tt && (!!ttState?.warn || !!expiresSoon(tt)));
     lbl.textContent = ttUrl ? 'Time-traveler' : customs.length ? 'API custom' : 'API';
     renderClock();
@@ -826,6 +838,7 @@
       const active = url === current;
       const ver = (k) => i.version?.[k] && k + ' ' + i.version[k].ref + '@' + i.version[k].sha;
       const b = el('button', 'tt' + (active ? ' active' : '') + (ready ? '' : ' busy'));
+      if (/^#[0-9a-f]{6}$/i.test(i.color || '')) b.style.setProperty('--ic', i.color); // couleur de l'instance
       const l1 = el('span', 'l1');
       l1.append(el('b', '', i.label || i.instance));
       if (i.label) l1.append(el('span', 'id', i.instance));
