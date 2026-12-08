@@ -490,7 +490,7 @@
   // un token public : il ne donne accès à aucune donnée sensible.
   const TT_API = 'https://time-traveler.mpg.football/api/instances';
   const TT_TOKEN = 'eyJpc3MiOiJ0aW1lLXRyYXZlbGVyIiwic2NvcGUiOiJpbnN0YW5jZXMiLCJqdGkiOiIxOTQ3MGE0Zi0wYWU2LTQyMzUtYTRmMS1kMzBmOWE3ZTQ4MjciLCJpYXQiOiIyMDI2LTExLTI1VDE2OjM1OjI1Ljk2MFoifQ.uthraF-2ASQlup-OXQ6IeSlZfd4NHKcqo22ANf-tTcc';
-  const ttBox = $('.ttbox'), ttList = $('.ttlist'), ttClk = $('.ttclk');
+  const ttBox = $('.ttbox'), ttList = $('.ttlist'), ttClk = $('.ttbox .ttclk'); // pas .spm (menu de l'horloge, aussi .ttclk)
   let ttReq = null; // une requête par ouverture du panneau
   const fetchInstances = () => fetch(TT_API, {
     headers: { Authorization: 'Bearer ' + TT_TOKEN }, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000),
