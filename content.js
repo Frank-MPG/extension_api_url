@@ -163,10 +163,10 @@
       .sp2.fast { --ring:rgba(61,224,255,.85); --glow:40,200,255; color:#3de0ff; }
       .sp2.paused { --ring:rgba(255,201,77,.85); --glow:255,180,40; color:#ffc94d; }
       .cw.docked .sp2 { font-size:12.5px; }
-      .spm { position:absolute; left:0; bottom:calc(100% + 8px); z-index:2; margin:0; width:max-content; max-width:330px; padding:8px 10px;
+      .spm { position:fixed; z-index:2; margin:0; width:max-content; max-width:330px; padding:8px 10px;
         border-radius:12px; background:rgba(22,24,32,.95); box-shadow:inset 0 0 0 1px rgba(160,130,255,.6), 0 10px 30px rgba(0,0,0,.45);
         font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-      .cw.docked .spm { bottom:auto; top:calc(100% + 8px); }
+
       /* Dans le header du site (glisser-déposer) : grosse horloge à la hauteur des menus, date au-dessus de l'heure */
       .clock.docked { margin:0; min-width:150px; height:40px; flex-direction:column; align-items:center; justify-content:center;
         gap:0; padding:0 14px; border-radius:11px; }
@@ -301,9 +301,10 @@
         background:#2c313a; border:1px solid #3a404c; color:#c9ced6; }
     </style>
     <div class="frame" hidden></div>
+    <div class="ttclk spm" hidden></div>
     <div class="slot head" hidden>Déposer ici</div>
     <div class="slot corner" hidden>Déposer ici</div>
-    <div class="cw"><div class="clock" hidden title="Heure dans l'instance Time-traveler · glisser pour la déplacer (header ↔ bas à gauche)"><span class="em">🕰</span><span class="dt"></span><span class="tm"></span></div><button class="sh2" hidden></button><button class="sh2 sp2" hidden></button><div class="ttclk spm" hidden></div></div>
+    <div class="cw"><div class="clock" hidden title="Heure dans l'instance Time-traveler · glisser pour la déplacer (header ↔ bas à gauche)"><span class="em">🕰</span><span class="dt"></span><span class="tm"></span></div><button class="sh2" hidden></button><button class="sh2 sp2" hidden></button></div>
     <button class="pill" part="pill"><span class="dot"></span><span class="lbl">API</span><span class="pu"></span></button>
     <div class="panel">
       <div class="title"><span class="ttl">API URL</span><span class="env" hidden title="Historique séparé de la prod">dev</span><button class="x" title="Fermer (Échap)">×</button></div>
@@ -538,7 +539,13 @@
   speedBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   speedBtn.addEventListener('click', () => {
     speedMenu.hidden = !speedMenu.hidden;
-    if (!speedMenu.hidden) renderClockCtl(pillInstance(), null, false, speedMenu);
+    if (speedMenu.hidden) return;
+    renderClockCtl(pillInstance(), null, false, speedMenu);
+    // Menu dans l'overlay principal (le header du site peut rogner ce qui dépasse) : collé au bouton, au-dessus
+    // en bas de page, en dessous dans le header.
+    const r = speedBtn.getBoundingClientRect(), below = r.top < innerHeight / 2;
+    Object.assign(speedMenu.style, { left: Math.max(8, r.left - 160) + 'px', top: below ? r.bottom + 8 + 'px' : '',
+      bottom: below ? '' : innerHeight - r.top + 8 + 'px' });
   });
   // Fermé par un clic ailleurs : un pointerdown dans le menu ou sur le bouton ne remonte pas jusqu'à window
   // (composedPath ne montre pas l'intérieur d'un shadow root fermé).
