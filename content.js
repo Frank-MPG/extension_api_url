@@ -237,6 +237,21 @@
       .tt .l2 { flex:none; font-size:13px; color:#a9b0c0; white-space:pre; }
       .tt.active .l2 { color:#efeaff; }
       .tt .on { flex:none; font-size:14px; }
+      .tt .ss { flex:none; font:600 11.5px system-ui, -apple-system, sans-serif; padding:1px 7px; border-radius:999px;
+        background:rgba(61,224,255,.12); color:#9fefff; }
+      .tt.active .ss { background:rgba(255,255,255,.22); color:#fff; }
+      /* Horloge de l'instance connectée : pause / vitesse */
+      .ttclk { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px; font-size:12.5px; color:#c9bcff; }
+      .ttclk .lb { margin-right:2px; }
+      .ttclk button { font:700 12.5px system-ui, -apple-system, sans-serif; padding:5px 10px; border-radius:8px; cursor:pointer;
+        border:1px solid rgba(124,92,255,.45); background:rgba(17,19,25,.6); color:#e9ecf1; }
+      .ttclk button:hover:not(:disabled) { border-color:#a48bff; background:rgba(124,92,255,.22); }
+      .ttclk button.cur { background:#3de0ff; border-color:#3de0ff; color:#0d1117; }
+      .ttclk button.pz.cur { background:#ffc94d; border-color:#ffc94d; }
+      .ttclk button:disabled { opacity:.4; cursor:not-allowed; }
+      .ttclk button.cur:disabled { opacity:1; cursor:default; }
+      .ttclk .msg { flex-basis:100%; font-size:12px; color:#a596e6; }
+      .ttclk .msg.ko { color:#ff9a9a; }
 
       /* Saisie */
       input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #3a404c; background:#12141a; color:#fff;
@@ -287,6 +302,7 @@
       <div class="ttbox" hidden>
         <div class="sh"><span>Time-traveler</span><small>clic = API de l'instance, hors historique</small></div>
         <div class="ttlist"></div>
+        <div class="ttclk" hidden></div>
       </div>
       <div>
         <div class="sh">URL custom</div>
@@ -446,10 +462,11 @@
   input.addEventListener('input', pingInput);
 
   // ---------- Time-traveler : un bouton par instance → applique son API (links[field().tt]) ----------
-  // Token en lecture seule (scope « instances »), volontairement en dur : il n'est pas sensible.
+  // Token de scope « instances » : lit /api/instances et pilote l'horloge (POST /api/pause, /api/speed). En dur, comme
+  // un token public : il ne donne accès à aucune donnée sensible.
   const TT_API = 'https://time-traveler.mpg.football/api/instances';
   const TT_TOKEN = 'eyJpc3MiOiJ0aW1lLXRyYXZlbGVyIiwic2NvcGUiOiJpbnN0YW5jZXMiLCJqdGkiOiIxOTQ3MGE0Zi0wYWU2LTQyMzUtYTRmMS1kMzBmOWE3ZTQ4MjciLCJpYXQiOiIyMDI2LTExLTI1VDE2OjM1OjI1Ljk2MFoifQ.uthraF-2ASQlup-OXQ6IeSlZfd4NHKcqo22ANf-tTcc';
-  const ttBox = $('.ttbox'), ttList = $('.ttlist');
+  const ttBox = $('.ttbox'), ttList = $('.ttlist'), ttClk = $('.ttclk');
   let ttReq = null; // une requête par ouverture du panneau
   const fetchInstances = () => fetch(TT_API, {
     headers: { Authorization: 'Bearer ' + TT_TOKEN }, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000),
@@ -762,12 +779,13 @@
     let list;
     try { list = (await ttReq).filter((i) => i.links?.[f.tt]); } catch (e) {
       ttReq = null; // nouvel essai à la prochaine ouverture
-      if (field() === f) ttList.replaceChildren(line('Time-traveler injoignable (' + (e.message || e.name) + ')'));
+      if (field() === f) { ttClk.hidden = true; ttList.replaceChildren(line('Time-traveler injoignable (' + (e.message || e.name) + ')')); }
       return;
     }
     if (field() !== f) return; // onglet changé entre-temps
-    if (!list.length) return ttList.replaceChildren(line('Aucune instance'));
     const current = getUrl();
+    renderClockCtl(list.find((i) => i.links[f.tt] === current));
+    if (!list.length) return ttList.replaceChildren(line('Aucune instance'));
     ttList.replaceChildren(...list.map((i) => {
       const url = i.links[f.tt];
       const ready = !i.busy && (!i.lastJob || i.lastJob.status === 'ready');
@@ -777,6 +795,7 @@
       const l1 = el('span', 'l1');
       l1.append(el('b', '', i.label || i.instance));
       if (i.label) l1.append(el('span', 'id', i.instance));
+      if (i.season) l1.append(el('span', 'ss', i.season + '/' + String((+i.season + 1) % 100).padStart(2, '0')));
       if (active) l1.append(el('span', 'on', '✓'));
       const state = ready ? (i.clock?.now ? (i.clock.paused ? '⏸  ' : '🕰  ') + fmt(i.clock.now) : host(url)) : '⏳  ' + (i.busy ? 'occupée' : i.lastJob.status);
       b.append(l1, el('span', 'l2', state));
@@ -791,6 +810,47 @@
       b.addEventListener('click', () => { input.value = url; apply(false); });
       return b;
     }));
+  }
+
+  // Horloge de l'instance connectée : pause / reprise et vitesse (refusées par le serveur pendant une opération,
+  // et l'une pendant l'autre : pas de pause en temps accéléré, pas de vitesse en pause).
+  function renderClockCtl(i, msg, ko) {
+    ttClk.hidden = !i;
+    if (!i) return;
+    const paused = !!i.clock?.paused, speed = i.clock?.speed || 1, busy = !!(i.busy || i.operation);
+    const btn = (cls, text, title, off, on, body) => {
+      const b = el('button', cls + (on ? ' cur' : ''), text);
+      b.title = title; b.disabled = busy || off;
+      b.addEventListener('click', () => clockAction(i, body));
+      return b;
+    };
+    ttClk.replaceChildren(
+      el('span', 'lb', 'Horloge'),
+      btn('pz', paused ? '▶ Reprendre' : '⏸ Pause', paused ? 'Relancer l\'horloge là où elle s\'est arrêtée' : 'Figer l\'horloge : plus rien ne se déclenche',
+        speed > 1, paused, { path: 'pause', paused: !paused }),
+      ...[1, 2, 5, 10].map((v) => btn('sp', '×' + v, v === 1 ? 'Heure normale' : 'Temps ' + v + ' fois plus rapide (API coupée 10 à 30 s)',
+        paused || v === speed, !paused && v === speed, { path: 'speed', speed: v })),
+      ...(msg || busy ? [el('span', 'msg' + (ko ? ' ko' : ''), msg || 'Opération en cours sur l\'instance…')] : []),
+    );
+    if (busy) ttClk.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  }
+  async function clockAction(i, { path, ...body }) {
+    ttClk.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const r = await fetch(new URL('/api/' + path, TT_API), {
+        method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000),
+        headers: { Authorization: 'Bearer ' + TT_TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify({ paradox: i.instance, ...body }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      renderClockCtl({ ...i, busy: true }, path === 'speed' ? 'Changement de vitesse lancé : l\'API redémarre…' : 'Demande envoyée…');
+    } catch (e) {
+      return renderClockCtl(i, 'Refusé : ' + (e.message || e.name), true);
+    }
+    // État à jour : la pastille et l'écran (changement de vitesse) suivent, le panneau se relit ensuite.
+    pollTT();
+    setTimeout(() => { ttReq = null; if (panel.classList.contains('open')) renderTT(); }, 3000);
   }
 
   // Affiche un champ dans le panneau (onglet).
