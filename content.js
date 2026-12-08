@@ -130,7 +130,7 @@
         max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       /* Heure dans l'instance Time-traveler : pastille à part, au-dessus, hors animation de la principale */
       /* Ligne heure + bouton « dates d'aujourd'hui » (déplacée ensemble entre le coin et le header) */
-      .cw { display:flex; align-items:center; gap:6px; width:max-content; margin-bottom:7px; }
+      .cw { position:relative; display:flex; align-items:center; gap:6px; width:max-content; margin-bottom:7px; }
       .cw.docked, .cw:has(> .clock[hidden]) { margin:0; }
       .clock { display:flex; align-items:center; gap:7px; width:max-content; padding:5px 13px 5px 11px; border-radius:999px; color:#fff;
         font-size:13px; font-weight:600; cursor:grab; user-select:none; -webkit-user-select:none; touch-action:none; }
@@ -158,6 +158,15 @@
       .cw.docked .sh2 { width:34px; height:34px; }
       .cw.docked .sh2 svg { width:19px; height:19px; }
       .cw:not(:has(.clock)) .sh2 { display:none; } /* pendant le glisser-déposer de l'heure */
+      /* Vitesse de l'horloge : bouton rond + menu (pause, ×1…×10) au-dessus de l'heure, en dessous dans le header */
+      .sp2 { font:800 11px system-ui, -apple-system, sans-serif; color:#d6ccff; letter-spacing:-.2px; }
+      .sp2.fast { --ring:rgba(61,224,255,.85); --glow:40,200,255; color:#3de0ff; }
+      .sp2.paused { --ring:rgba(255,201,77,.85); --glow:255,180,40; color:#ffc94d; }
+      .cw.docked .sp2 { font-size:12.5px; }
+      .spm { position:absolute; left:0; bottom:calc(100% + 8px); z-index:2; margin:0; width:max-content; max-width:330px; padding:8px 10px;
+        border-radius:12px; background:rgba(22,24,32,.95); box-shadow:inset 0 0 0 1px rgba(160,130,255,.6), 0 10px 30px rgba(0,0,0,.45);
+        font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      .cw.docked .spm { bottom:auto; top:calc(100% + 8px); }
       /* Dans le header du site (glisser-déposer) : grosse horloge à la hauteur des menus, date au-dessus de l'heure */
       .clock.docked { margin:0; min-width:150px; height:40px; flex-direction:column; align-items:center; justify-content:center;
         gap:0; padding:0 14px; border-radius:11px; }
@@ -289,7 +298,7 @@
     </style>
     <div class="slot head" hidden>Déposer ici</div>
     <div class="slot corner" hidden>Déposer ici</div>
-    <div class="cw"><div class="clock" hidden title="Heure dans l'instance Time-traveler · glisser pour la déplacer (header ↔ bas à gauche)"><span class="em">🕰</span><span class="dt"></span><span class="tm"></span></div><button class="sh2" hidden></button></div>
+    <div class="cw"><div class="clock" hidden title="Heure dans l'instance Time-traveler · glisser pour la déplacer (header ↔ bas à gauche)"><span class="em">🕰</span><span class="dt"></span><span class="tm"></span></div><button class="sh2" hidden></button><button class="sh2 sp2" hidden></button><div class="ttclk spm" hidden></div></div>
     <button class="pill" part="pill"><span class="dot"></span><span class="lbl">API</span><span class="pu"></span></button>
     <div class="panel">
       <div class="title"><span class="ttl">API URL</span><span class="env" hidden title="Historique séparé de la prod">dev</span><button class="x" title="Fermer (Échap)">×</button></div>
@@ -350,6 +359,8 @@
       ? (tt.label || tt.instance) + ' · ' + (ttState?.text || expiry(tt))
       : ttUrl && ttState?.key === 'gone'
       ? host(getUrl(FIELDS[0])) + ' · indisponible'
+      : ttUrl && ttState?.block
+      ? host(getUrl(FIELDS[0])) + ' · ' + (ttState.key === 'speed' ? '⏩ changement de vitesse' : '⏳ API en redémarrage')
       : !MULTI
       ? host(getUrl(FIELDS[0]) || FIELDS[0].def)
       : customs.length
@@ -495,6 +506,10 @@
     clock.classList.toggle('paused', paused);
     clock.classList.toggle('fast', speed > 1);
     clock.querySelector('.tm').dataset.speed = speed;
+    speedBtn.hidden = shiftBtn.hidden;
+    speedBtn.textContent = paused ? '⏸' : '×' + speed;
+    speedBtn.classList.toggle('fast', speed > 1); speedBtn.classList.toggle('paused', paused);
+    speedBtn.title = 'Vitesse de l\'horloge de l\'instance : ' + (paused ? 'en pause' : '×' + speed) + ' · clic pour la changer';
     clock.querySelector('.em').textContent = paused ? '⏸' : '🕰';
     clock.querySelector('.dt').textContent = d.toLocaleDateString('fr-FR', inHead ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { dateStyle: 'short' });
     clock.querySelector('.tm').textContent = d.toLocaleTimeString('fr-FR');
@@ -507,7 +522,16 @@
   }
   // « Dates d'aujourd'hui » : tt_shift.js (monde MAIN) décale les dates des réponses de l'API de l'instance.
   // Activé pour une API donnée : revenir plus tard sur la même instance le réactive.
-  const SHIFT_KEY = 'apiUrlTTShift', shiftBtn = $('.sh2'), cw = $('.cw');
+  const SHIFT_KEY = 'apiUrlTTShift', shiftBtn = $('.sh2'), cw = $('.cw'), speedBtn = $('.sp2'), speedMenu = $('.spm');
+  speedBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  speedBtn.addEventListener('click', () => {
+    speedMenu.hidden = !speedMenu.hidden;
+    if (!speedMenu.hidden) renderClockCtl(pillInstance(), null, false, speedMenu);
+  });
+  // Fermé par un clic ailleurs : un pointerdown dans le menu ou sur le bouton ne remonte pas jusqu'à window
+  // (composedPath ne montre pas l'intérieur d'un shadow root fermé).
+  speedMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  window.addEventListener('pointerdown', () => { speedMenu.hidden = true; });
   // Icônes : mode instance = calendrier + flèche « vers aujourd'hui » ; mode aujourd'hui = calendrier coché, jour marqué.
   const CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     + '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>';
@@ -594,11 +618,18 @@
   const onTT = () => { if (MULTI || !FIELDS[0].tt) return false; try { return new URL(getUrl(FIELDS[0])).hostname.endsWith('.' + TT_HOST); } catch { return false; } };
   const OPS = { switch: 'changement de branche', replay: '+1 but en cours', setup: 'lancement en cours', script: 'script en cours', pause: 'pause / reprise de l\'horloge' };
   // Première règle qui s'applique. block = l'API est (ou va être) inutilisable : écran pleine page.
+  // Changement de vitesse : le back est recréé et l'instance peut sortir de la liste (plus « en marche ») le temps
+  // du redémarrage. Repère gardé 2 min (sessionStorage : survit aux rechargements) pour ne pas la croire arrêtée.
+  const SPEED_KEY = 'apiUrlTTSpeedChange';
+  function markSpeed() { try { sessionStorage.setItem(SPEED_KEY, JSON.stringify({ api: getUrl(FIELDS[0]), until: Date.now() + 120000 })); } catch {} }
+  function speedChanging() {
+    try { const m = JSON.parse(sessionStorage.getItem(SPEED_KEY)); return m?.api === getUrl(FIELDS[0]) && Date.now() < m.until; } catch { return false; }
+  }
   function instanceState(i) {
-    if (!i) return { key: 'gone', block: true };
+    if (!i) return speedChanging() ? { key: 'speed', block: true } : { key: 'gone', block: true };
     if (i.api?.state === 'cut') return { key: 'cut', block: true };
     if (i.operation?.kind === 'goto') return { key: 'goto', block: true };
-    if (i.operation?.kind === 'speed') return { key: 'speed', block: true }; // back recréé : API absente 10-30 s
+    if (i.operation?.kind === 'speed') { markSpeed(); return { key: 'speed', block: true }; } // back recréé : API absente 10-30 s
     if (i.operation) return { key: 'busy', text: '⏳ ' + (OPS[i.operation.kind] || i.operation.kind), warn: true };
     if (i.clock?.paused) return { key: 'paused', text: '⏸ horloge en pause', warn: true };
     if (i.lastJob?.status === 'error') return { key: 'error', text: '⚠ dernière opération en échec', warn: true };
@@ -628,7 +659,7 @@
     }
     const st = instanceState(pillTT), wasBlocked = ttState?.block;
     // Fin d'un saut (ou instance revenue) : « up » ne prouve pas que l'API répond. Écran gardé jusqu'à un /app/status en 2xx.
-    if (wasBlocked && !st.block) { ttState = { key: 'waking', block: true, text: '⏳ API en redémarrage' }; render(); return waitApi(); }
+    if (wasBlocked && !st.block) { ttState = { key: 'waking', block: true, text: '⏳ API en redémarrage', from: ttState.key }; render(); return waitApi(); }
     ttState = st;
     if (!st.block && syncShift()) return location.reload();
     render(); renderDown();
@@ -642,7 +673,7 @@
     ttPolling = true;
     const r = await ping(getUrl(FIELDS[0]), FIELDS[0]);
     ttPolling = false;
-    if (r.level === 'ok') { syncShift(); return location.reload(); }
+    if (r.level === 'ok') { try { sessionStorage.removeItem(SPEED_KEY); } catch {} syncShift(); return location.reload(); }
     ttState.last = r.text; renderDown();
     ttTimer = setTimeout(waitApi, 3000);
   }
@@ -726,23 +757,26 @@
     if (a === 'reset') reset(true);
   });
   const D = (s) => downRoot.querySelector(s);
+  // L'instance peut manquer à la liste (changement de vitesse) : son URL seule.
+  const ttName = () => (pillTT ? (pillTT.label || pillTT.instance) + ' · ' : '') + host(getUrl(FIELDS[0]));
   function downView() {
     const s = ttState, op = pillTT?.operation;
     if (s?.key === 'gone') return { tone: 'gray', icon: '🛰️', title: 'Instance Time-traveler indisponible',
       text: 'Elle est éteinte, supprimée ou remise en réserve : son API ne répondra plus. Choisis une autre instance ou reviens à l\'API par défaut.',
       url: getUrl(FIELDS[0]), auto: 'Vérification automatique toutes les 5 s.' };
-    if (s?.key === 'waking') return { tone: 'violet', icon: '🕰️', title: 'Saut terminé, l\'API redémarre',
+    if (s?.key === 'waking') return { tone: 'violet', icon: s.from === 'speed' ? '⏩' : '🕰️',
+      title: (s.from === 'speed' ? 'Vitesse changée' : 'Saut terminé') + ', l\'API redémarre',
       text: 'Le site revient dès que ' + FIELDS[0].status + ' répond.' + (s.last ? ' Dernier essai : ' + s.last + '.' : ''),
-      url: (pillTT.label || pillTT.instance) + ' · ' + host(getUrl(FIELDS[0])), progress: true, wait: 'En attente de l\'API…',
+      url: ttName(), progress: true, wait: 'En attente de l\'API…',
       auto: 'Nouvel essai toutes les 3 s, puis rechargement de la page.' };
     if (s?.key === 'speed') return { tone: 'violet', icon: '⏩', title: 'Changement de vitesse du temps',
       text: 'L\'API de l\'instance redémarre (10 à 30 s) : le site est mis en pause.',
-      url: (pillTT.label || pillTT.instance) + ' · ' + host(getUrl(FIELDS[0])), progress: true, wait: 'Redémarrage de l\'API…',
+      url: ttName(), progress: true, wait: 'Redémarrage de l\'API…',
       auto: 'La page se recharge toute seule dès que l\'API répond.' };
     if (s?.block) return { tone: 'violet', icon: '🕰️', title: 'Saut dans le temps en cours',
       text: s.key === 'cut' ? 'L\'API de l\'instance est coupée le temps du saut : le site est mis en pause.'
         : 'Le saut démarre ou se termine : l\'API va être coupée ou vient d\'être rétablie.',
-      url: (pillTT.label || pillTT.instance) + ' · ' + host(getUrl(FIELDS[0])),
+      url: ttName(),
       target: op?.at, steps: op?.steps || null, progress: true,
       auto: 'La page se recharge toute seule à la fin du saut.' };
     if (down) return { tone: 'red', icon: '🔌', title: (down.label ? 'L\'API ' + down.label : 'Cette API') + ' ne répond pas',
@@ -814,17 +848,18 @@
 
   // Horloge de l'instance connectée : pause / reprise et vitesse (refusées par le serveur pendant une opération,
   // et l'une pendant l'autre : pas de pause en temps accéléré, pas de vitesse en pause).
-  function renderClockCtl(i, msg, ko) {
-    ttClk.hidden = !i;
+  function renderClockCtl(i, msg, ko, box = ttClk) {
+    if (box === speedMenu && !i) return (box.hidden = true);
+    box.hidden = !i;
     if (!i) return;
     const paused = !!i.clock?.paused, speed = i.clock?.speed || 1, busy = !!(i.busy || i.operation);
     const btn = (cls, text, title, off, on, body) => {
       const b = el('button', cls + (on ? ' cur' : ''), text);
       b.title = title; b.disabled = busy || off;
-      b.addEventListener('click', () => clockAction(i, body));
+      b.addEventListener('click', () => clockAction(i, body, box));
       return b;
     };
-    ttClk.replaceChildren(
+    box.replaceChildren(
       el('span', 'lb', 'Horloge'),
       btn('pz', paused ? '▶ Reprendre' : '⏸ Pause', paused ? 'Relancer l\'horloge là où elle s\'est arrêtée' : 'Figer l\'horloge : plus rien ne se déclenche',
         speed > 1, paused, { path: 'pause', paused: !paused }),
@@ -832,10 +867,10 @@
         paused || v === speed, !paused && v === speed, { path: 'speed', speed: v })),
       ...(msg || busy ? [el('span', 'msg' + (ko ? ' ko' : ''), msg || 'Opération en cours sur l\'instance…')] : []),
     );
-    if (busy) ttClk.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    if (busy) box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   }
-  async function clockAction(i, { path, ...body }) {
-    ttClk.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  async function clockAction(i, { path, ...body }, box) {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     try {
       const r = await fetch(new URL('/api/' + path, TT_API), {
         method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000),
@@ -844,10 +879,12 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-      renderClockCtl({ ...i, busy: true }, path === 'speed' ? 'Changement de vitesse lancé : l\'API redémarre…' : 'Demande envoyée…');
+      if (path === 'speed') markSpeed();
+      renderClockCtl({ ...i, busy: true }, path === 'speed' ? 'Changement de vitesse lancé : l\'API redémarre…' : 'Demande envoyée…', false, box);
     } catch (e) {
-      return renderClockCtl(i, 'Refusé : ' + (e.message || e.name), true);
+      return renderClockCtl(i, 'Refusé : ' + (e.message || e.name), true, box);
     }
+    if (box === speedMenu) setTimeout(() => { speedMenu.hidden = true; }, 1500);
     // État à jour : la pastille et l'écran (changement de vitesse) suivent, le panneau se relit ensuite.
     pollTT();
     setTimeout(() => { ttReq = null; if (panel.classList.contains('open')) renderTT(); }, 3000);
